@@ -1,0 +1,43 @@
+skill_name: aot-trimming
+criteria:
+  - name: attribute_correctness
+    weight: 0.25
+    description: >
+      Uses the correct trimming attribute for each scenario: DynamicallyAccessedMembers
+      with the narrowest DynamicallyAccessedMemberTypes for the reflection performed
+      (PublicParameterlessConstructor vs PublicConstructors vs NonPublicConstructors
+      etc.), RequiresUnreferencedCode for reflection the linker cannot see,
+      RequiresDynamicCode for JIT-dependent code (Reflection.Emit, Expression.Compile
+      where applicable). Never applies attributes where none are needed (plain JIT paths).
+
+  - name: project_configuration
+    weight: 0.20
+    description: >
+      Correct project setup: IsTrimmable/IsAotCompatible on libraries,
+      PublishTrimmed/PublishAot on applications, TrimmerRootAssembly for test apps
+      that root the library. Understands that IsAotCompatible implies the analyzers
+      and that a library can be trimmable but not AOT-compatible.
+
+  - name: warning_resolution
+    weight: 0.20
+    description: >
+      Actually resolves the IL2xxx/IL3xxx warnings described, does not paper over
+      them with blanket suppressions, avoids pragma/suppressmessage, and prefers
+      making reflection statically visible. Uses UnconditionalSuppressMessage only
+      as a documented last resort with a real Justification string.
+
+  - name: pattern_choice
+    weight: 0.20
+    description: >
+      Picks the right playbook pattern per call site: annotate-and-keep reflection
+      vs source generators vs UnsafeAccessor for non-public members vs trimming-safe
+      islands with RuntimeFeature.IsDynamicCodeSupported for dynamic code paths.
+      Separates safe and unsafe code so unsafe paths are explicit and contained.
+
+  - name: verification
+    weight: 0.15
+    description: >
+      Includes concrete verification steps: dotnet publish commands with
+      PublishTrimmed/PublishAot, zero-warning validation for test apps, warning
+      approval baselines / CI checks that pin the warning surface, and notes the
+      System.Text.Json source-generation requirement for AOT when relevant.

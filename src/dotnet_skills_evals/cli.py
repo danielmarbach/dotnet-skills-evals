@@ -12,6 +12,39 @@ console = Console()
 
 RESULTS_DIR = Path(__file__).parent.parent.parent / "results"
 
+# Shared model option values: short aliases via OpenRouter (haiku/sonnet/opus)
+# or the local Ollama daemon (ollama/deepseek). Full LiteLLM model IDs (e.g.
+# ollama/deepseek-v4-flash:cloud) are also accepted by get_model_id().
+MODEL_CHOICES = ("haiku", "sonnet", "opus", "ollama", "deepseek")
+MODEL_HELP = (
+    "Model to use. Aliases: " + ", ".join(MODEL_CHOICES) + " "
+    "(haiku/sonnet/opus via OpenRouter, ollama/deepseek via local Ollama), "
+    "or a full LiteLLM model ID like ollama/deepseek-v4-flash:cloud."
+)
+
+
+class _ModelName(click.ParamType):
+    """Click type accepting short aliases or full LiteLLM model IDs.
+
+    Any value that is a known alias, or that contains a provider prefix
+    (e.g. 'ollama/deepseek-v4-flash:cloud', 'openrouter/...'), is accepted;
+    everything else is rejected to catch typos.
+    """
+
+    name = "model"
+
+    def convert(self, value, param, ctx):
+        if value in MODEL_CHOICES:
+            return value
+        if "/" in value:
+            return value
+        self.fail(
+            f"'{value}' is not a known model alias ({', '.join(MODEL_CHOICES)}) "
+            "or a full model ID with a provider prefix (e.g. ollama/<model>).",
+            param,
+            ctx,
+        )
+
 
 def _auto_output_path(eval_type: str, model: str, **extras: str) -> Path:
     """Generate an automatic output path for eval results.
@@ -40,9 +73,9 @@ def cli():
 @cli.command("eval-activation")
 @click.option(
     "--model",
-    type=click.Choice(["haiku", "sonnet", "opus"]),
+    type=_ModelName(),
     default="haiku",
-    help="Model to use for evaluation.",
+    help=MODEL_HELP,
 )
 @click.option(
     "--mechanism",
@@ -113,15 +146,15 @@ def eval_activation(
 @cli.command()
 @click.option(
     "--model",
-    type=click.Choice(["haiku", "sonnet", "opus"]),
+    type=_ModelName(),
     default="sonnet",
-    help="Model to generate code responses.",
+    help=MODEL_HELP,
 )
 @click.option(
     "--judge-model",
-    type=click.Choice(["haiku", "sonnet", "opus"]),
+    type=_ModelName(),
     default=None,
-    help="Model to judge quality (defaults to sonnet).",
+    help="Model to judge quality (defaults to sonnet). " + MODEL_HELP,
 )
 @click.option(
     "--skill",
@@ -187,15 +220,15 @@ def eval_effectiveness(
 @cli.command()
 @click.option(
     "--model",
-    type=click.Choice(["haiku", "sonnet", "opus"]),
+    type=_ModelName(),
     default="sonnet",
-    help="Model to generate code responses.",
+    help=MODEL_HELP,
 )
 @click.option(
     "--judge-model",
-    type=click.Choice(["haiku", "sonnet", "opus"]),
+    type=_ModelName(),
     default=None,
-    help="Model to judge quality.",
+    help="Model to judge quality. " + MODEL_HELP,
 )
 @click.option(
     "--skill",
@@ -367,15 +400,15 @@ def list_skills():
 @cli.command()
 @click.option(
     "--model",
-    type=click.Choice(["haiku", "sonnet", "opus"]),
+    type=_ModelName(),
     default="sonnet",
-    help="Model to generate code responses.",
+    help=MODEL_HELP,
 )
 @click.option(
     "--judge-model",
-    type=click.Choice(["haiku", "sonnet", "opus"]),
+    type=_ModelName(),
     default=None,
-    help="Model to judge quality.",
+    help="Model to judge quality. " + MODEL_HELP,
 )
 @click.option(
     "--skill",

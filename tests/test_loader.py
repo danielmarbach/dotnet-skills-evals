@@ -66,8 +66,15 @@ class TestSkillLoader:
 
     def test_oversized_detection(self):
         """Detects oversized skills (>500 lines)."""
-        skill = load_skill(SKILLS_DIR / "akka-best-practices")
-        assert skill.is_oversized  # 1123 lines
+        skills = load_all_skills(SKILLS_DIR)
+        oversized = [s for s in skills if s.is_oversized]
+        assert oversized, "Expected at least one oversized skill in the repo"
+        # Every flagged skill must actually exceed the 500-line limit
+        for s in oversized:
+            assert s.metadata.line_count > 500
+        # And the largest skill in the repo must be flagged
+        biggest = max(skills, key=lambda s: s.metadata.line_count)
+        assert biggest.is_oversized
 
     def test_truncation(self):
         """Can truncate skill content to N lines."""

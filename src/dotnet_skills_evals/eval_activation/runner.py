@@ -10,8 +10,10 @@ from rich.console import Console
 from ..config import (
     DEFAULT_SKILLS_REPO,
     OPENROUTER_API_KEY,
+    OLLAMA_API_BASE,
     ensure_skills_repo,
     get_model_id,
+    is_ollama_model,
 )
 from ..skills.catalog import build_skill_catalog, build_compressed_index
 from ..skills.loader import load_skills_from_plugin_json
@@ -89,8 +91,12 @@ def run_activation_eval(
 
     repo = ensure_skills_repo(skills_repo)
     model_id = get_model_id(model)
-    api_key = OPENROUTER_API_KEY
-    api_base = "https://openrouter.ai/api/v1"
+    if is_ollama_model(model):
+        api_key = None
+        api_base = OLLAMA_API_BASE
+    else:
+        api_key = OPENROUTER_API_KEY
+        api_base = "https://openrouter.ai/api/v1"
 
     mechanisms = build_mechanisms(mechanism_names, repo)
     cases = load_activation_dataset(dataset_path)

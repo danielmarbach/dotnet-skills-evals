@@ -10,13 +10,11 @@ import dspy
 import yaml
 
 from ..config import (
+    build_lm,
     configure_dspy,
     ensure_skills_repo,
-    get_model_id,
     DEFAULT_JUDGE_MODEL,
     DEFAULT_SKILLS_REPO,
-    OPENROUTER_API_KEY,
-    EVAL_TEMPERATURE,
     RUBRICS_DIR,
 )
 from ..skills.catalog import build_skill_context_for_eval
@@ -127,13 +125,7 @@ def run_effectiveness_eval(
         # 3. Judge the comparison
         # Use a separate model for judging
         judge_model_name = judge_model or DEFAULT_JUDGE_MODEL
-        judge_model_id = get_model_id(judge_model_name)
-        judge_lm = dspy.LM(
-            judge_model_id,
-            api_key=OPENROUTER_API_KEY,
-            api_base="https://openrouter.ai/api/v1",
-            temperature=EVAL_TEMPERATURE,
-        )
+        judge_lm = build_lm(judge_model_name)
 
         # Randomize order to avoid position bias
         if random.random() < 0.5:
@@ -211,13 +203,7 @@ def _judge_pair(
     winner_label is label_a, label_b, or "tie".
     """
     judge_model_name = judge_model or DEFAULT_JUDGE_MODEL
-    judge_model_id = get_model_id(judge_model_name)
-    judge_lm = dspy.LM(
-        judge_model_id,
-        api_key=OPENROUTER_API_KEY,
-        api_base="https://openrouter.ai/api/v1",
-        temperature=EVAL_TEMPERATURE,
-    )
+    judge_lm = build_lm(judge_model_name)
 
     # Randomize order to avoid position bias
     if random.random() < 0.5:

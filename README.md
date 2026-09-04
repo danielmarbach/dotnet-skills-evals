@@ -31,7 +31,9 @@ The initial evaluation targets the 5 Akka.NET skills, which are the most critica
 
 ## Architecture
 
-This harness connects to Claude models via **OpenRouter + LiteLLM** for raw API calls. Claude Code cannot invoke or test itself programmatically. We simulate skill discovery by testing three mechanisms:
+This harness connects to models via LiteLLM. By default it uses **OpenRouter**; it can
+also run fully locally through an **Ollama** daemon (including `:cloud` variants served
+by Ollama). We simulate skill discovery by testing three mechanisms:
 
 1. **Tool-based** (`tool`) — model gets a `Skill` tool listing all skill names + descriptions (mirrors Claude Code's plugin system)
 2. **Compressed index** (`compressed`) — the terse Vercel-style routing snippet (~15 lines) injected into the system prompt
@@ -156,13 +158,17 @@ cd dotnet-skills-evals
 # Install (requires Python 3.11+)
 uv sync
 
-# Configure API key
+# Configure API key (only needed for OpenRouter models)
 cp .env.example .env
 # Edit .env and add your OPENROUTER_API_KEY
 
 # The dotnet-skills repo is cloned automatically on first run.
 # Default path: ~/repositories/dotnet-skills
 # Override with: export DOTNET_SKILLS_REPO=/path/to/dotnet-skills
+
+# Local Ollama models need no API key. Pick the model with OLLAMA_MODEL
+# (defaults to deepseek-v4-flash:cloud) and pass --model ollama (alias) or a full ID:
+export OLLAMA_MODEL=deepseek-v4-flash:cloud   # optional; this is the default
 ```
 
 ## Usage
@@ -170,6 +176,12 @@ cp .env.example .env
 ```bash
 # Realistic skill activation eval (all 3 discovery mechanisms)
 dotnet-evals eval-activation --model haiku --dataset datasets/activation/akka_test_cases.jsonl
+
+# Eval a skill added in an open PR, against a local Ollama model:
+dotnet-evals eval-activation --model ollama \
+    --mechanism compressed --mechanism fat \
+    --dataset datasets/activation/aot_trimming_test_cases.jsonl \
+    --skills-repo /path/to/dotnet-skills
 
 # Run specific mechanism(s)
 dotnet-evals eval-activation --model sonnet --mechanism compressed --mechanism fat \
@@ -188,6 +200,11 @@ dotnet-evals eval-variants --model sonnet --skill akka-net-best-practices --data
 # List all skills with sizes
 dotnet-evals list-skills
 ```
+
+> **Tip for cloud-proxied models (`:cloud`):** latency can spike into the minutes when
+the cloud endpoint queues. If an eval feels stuck, prefer the `compressed` + `fat`
+mechanisms (single-round completions) and skip the `tool` mechanism, which issues
+multi-round calls and is the slowest path.
 
 ## Dataset Format
 
@@ -220,6 +237,40 @@ Test cases use goal-oriented developer prompts with C# code snippets (not docume
 ### Rubrics (`datasets/rubrics/*.yaml`)
 
 Per-skill evaluation criteria with weighted scoring dimensions.
+
+## AOT/Trimming Skill Eval (deepseek-v4-flash:cloud via Ollama)
+
+Ran against PR #82's `aot-trimming` skill (12 activation cases, 4 effectiveness cases),
+model `ollama/deepseek-v4-flash:cloud`, temperature 0.0. Results JSON under
+`results/activation/` and `results/effectiveness/`.
+
+### Activation (12 cases)
+
+| Mechanism | Activation | TPR | FPR | Acc (when activated) |
+|-----------|-----------|-----|-----|----------------------|
+| tool      | 83.3%     | 80.0% | 100.0% | 93.8% |
+| compressed| 25.0%     | 20.0% | 50.0%  | 50.0% |
+| fat       | 16.7%     | 10.0% | 50.0%  | 50.0% |
+
+- **Tool-based discovery routes well** (8/10 positives → `aot-trimming`), but the model
+  **over-activates**: both JIT-only negatives (aot-011, aot-012) still triggered the skill.
+- **Index-based discovery barely activates at all**; when it does, it picks `serialization`
+  (an `IL2xxx`/JSON task overlap and a known substring-match false positive).
+- Case aot-006 (UnsafeAccessor) and aot-009 (project config) never activated on any mechanism.
+
+### Effectiveness (4 cases, judge = same model; caveat: self-judging)
+
+- Win rate **50%** (2 skill wins: plugin-factory trimming, UnsafeAccessor+baseline; 1 genuine
+  baseline win where the enhanced response mis-scoped `DynamicallyAccessedMembers`; 1
+  baseline win that is an **artifact** — the enhanced response came back empty).
+- Mean improvement +0.75 (2.50 → 3.25).
+
+### Finding from eval setup
+
+PR #82's `SKILL.md` frontmatter was **invalid YAML** (a `playbook: source` colon+space in the
+unquoted description), which strict parsers (including this harness's `python-frontmatter`)
+reject. The local checkout fixes it by quoting the description; the PR should be updated
+to match — platforms that parse frontmatter strictly may fail to load the skill.
 
 ## Future Work
 

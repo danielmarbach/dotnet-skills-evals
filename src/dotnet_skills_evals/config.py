@@ -14,10 +14,20 @@ SKILLS_REPO_URL = "https://github.com/Aaronontheweb/dotnet-skills.git"
 # Uses OpenRouter by default. Set OPENROUTER_API_KEY in .env.
 # DSPy uses LiteLLM under the hood, which supports OpenRouter with the
 # "openrouter/" prefix on model names.
+#
+# Local/cloud models served by a local Ollama daemon can be used instead by
+# passing a model alias ("ollama", "deepseek") or a full LiteLLM model ID
+# like "ollama/deepseek-v4-flash:cloud". No API key is required for those.
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 
-# Model name mapping - all go through OpenRouter
+# Local Ollama daemon (default endpoint). Override with OLLAMA_API_BASE.
+OLLAMA_API_BASE = os.getenv("OLLAMA_API_BASE", "http://localhost:11434")
+# Model served by the local Ollama daemon (local or :cloud variants).
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "deepseek-v4-flash:cloud")
+
+# Model name mapping - OpenRouter models. Ollama aliases ("ollama"/"deepseek")
+# are resolved dynamically in get_model_id() so OLLAMA_MODEL is honored.
 MODELS = {
     "haiku": "openrouter/anthropic/claude-haiku-4-5",
     "sonnet": "openrouter/anthropic/claude-sonnet-4-5",
@@ -96,19 +106,43 @@ def get_model_id(model_name: str) -> str:
     """Resolve a short model name to its full LiteLLM model ID."""
     if model_name in MODELS:
         return MODELS[model_name]
-    # Allow passing full model IDs directly
+    # Ollama aliases resolve dynamically so OLLAMA_MODEL is honored at call time
+    if model_name in ("ollama", "deepseek"):
+        return f"ollama/{OLLAMA_MODEL}"
+    # Allow passing full model IDs directly (e.g. "ollama/deepseek-v4-flash:cloud")
     return model_name
 
 
-def configure_dspy(model_name: str) -> None:
-    """Configure DSPy to use the specified model via OpenRouter."""
+def is_ollama_model(model_name: str) -> bool:
+    """Whether the given model name/alias is served by the local Ollama daemon."""
+    if model_name in ("ollama", "deepseek"):
+        return True
+    return model_name.startswith("ollama/")
+
+
+def build_lm(model_name: str, temperature: float | None = None) -> "dspy.LM":
+    """Construct a DSPy LM for the given model name.
+
+    Resolves short aliases via MODELS, routes Ollama models to the local
+    daemon (no API key), and everything else to OpenRouter.
+    """
     import dspy
 
     model_id = get_model_id(model_name)
-    lm = dspy.LM(
+    temp = EVAL_TEMPERATURE if temperature is None else temperature
+
+    if is_ollama_model(model_name):
+        return dspy.LM(model_id, api_base=OLLAMA_API_BASE, temperature=temp)
+    return dspy.LM(
         model_id,
         api_key=OPENROUTER_API_KEY,
         api_base="https://openrouter.ai/api/v1",
-        temperature=EVAL_TEMPERATURE,
+        temperature=temp,
     )
-    dspy.configure(lm=lm)
+
+
+def configure_dspy(model_name: str) -> None:
+    """Configure DSPy to use the specified model."""
+    import dspy
+
+    dspy.configure(lm=build_lm(model_name))
