@@ -18,6 +18,10 @@ SKILLS_REPO_URL = "https://github.com/Aaronontheweb/dotnet-skills.git"
 # Local/cloud models served by a local Ollama daemon can be used instead by
 # passing a model alias ("ollama", "deepseek") or a full LiteLLM model ID
 # like "ollama/deepseek-v4-flash:cloud". No API key is required for those.
+#
+# "claude-code/<model>" (for example "claude-code/sonnet") runs prompts
+# through the Claude Code CLI, so a logged-in Claude subscription works
+# without an API key. The CLI has no temperature setting.
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 
@@ -128,9 +132,14 @@ def build_lm(model_name: str, temperature: float | None = None) -> "dspy.LM":
     """
     import dspy
 
+    from dotnet_skills_evals import claude_code_provider
+
     model_id = get_model_id(model_name)
     temp = EVAL_TEMPERATURE if temperature is None else temperature
 
+    if claude_code_provider.is_claude_code_model(model_id):
+        claude_code_provider.register()
+        return dspy.LM(model_id, temperature=temp, max_tokens=None)
     if is_ollama_model(model_name):
         return dspy.LM(model_id, api_base=OLLAMA_API_BASE, temperature=temp)
     return dspy.LM(
