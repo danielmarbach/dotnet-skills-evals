@@ -7,8 +7,11 @@ criteria:
       with the narrowest DynamicallyAccessedMemberTypes for the reflection performed
       (PublicParameterlessConstructor vs PublicConstructors vs NonPublicConstructors
       etc.), RequiresUnreferencedCode for reflection the linker cannot see,
-      RequiresDynamicCode for JIT-dependent code (Reflection.Emit, Expression.Compile
-      where applicable). Never applies attributes where none are needed (plain JIT paths).
+      RequiresDynamicCode for JIT-dependent code (Reflection.Emit, runtime generic
+      construction; LambdaExpression.Compile is not annotated and interprets under AOT).
+      For library feature switches, uses FeatureSwitchDefinition together with
+      FeatureGuard(typeof(RequiresUnreferencedCodeAttribute)) and handles IL4000 on the
+      guard property. Never applies attributes where none are needed (plain JIT paths).
 
   - name: project_configuration
     weight: 0.20
@@ -32,6 +35,10 @@ criteria:
       Picks the right playbook pattern per call site: annotate-and-keep reflection
       vs source generators vs UnsafeAccessor for non-public members vs trimming-safe
       islands with RuntimeFeature.IsDynamicCodeSupported for dynamic code paths.
+      Recognizes that IsDynamicCodeSupported does not gate trimming (it is true in a
+      trimmed JIT app) and gates library-initiated reflection with a positive feature
+      switch the package's build targets turn off for trimmed/AOT executables, using
+      guard shapes the linker removes (if/early throw, not && with other conditions).
       Separates safe and unsafe code so unsafe paths are explicit and contained.
 
   - name: verification
@@ -40,4 +47,6 @@ criteria:
       Includes concrete verification steps: dotnet publish commands with
       PublishTrimmed/PublishAot, zero-warning validation for test apps, warning
       approval baselines / CI checks that pin the warning surface, and notes the
-      System.Text.Json source-generation requirement for AOT when relevant.
+      System.Text.Json source-generation requirement for AOT when relevant. When code
+      is feature-guarded, verifies removal in the trimmed output (not only zero
+      warnings), with the package's build targets applied.
